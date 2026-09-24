@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    angular.module('ariaNg').factory('ariaNgSettingService', ['$window', '$location', '$filter', 'ariaNgConstants', 'ariaNgDefaultOptions', 'ariaNgLanguages', 'ariaNgCommonService', 'ariaNgLogService', 'ariaNgStorageService', function ($window, $location, $filter, ariaNgConstants, ariaNgDefaultOptions, ariaNgLanguages, ariaNgCommonService, ariaNgLogService, ariaNgStorageService) {
+    angular.module('ariaNg').factory('ariaNgSettingService', ['$window', '$location', '$filter', 'ariaNgBuildConfiguration', 'ariaNgConstants', 'ariaNgDefaultOptions', 'ariaNgLanguages', 'ariaNgCommonService', 'ariaNgLogService', 'ariaNgStorageService', function ($window, $location, $filter, ariaNgBuildConfiguration, ariaNgConstants, ariaNgDefaultOptions, ariaNgLanguages, ariaNgCommonService, ariaNgLogService, ariaNgStorageService) {
         var browserFeatures = (function () {
             var supportLocalStroage = ariaNgStorageService.isLocalStorageSupported();
             var supportCookies = ariaNgStorageService.isCookiesSupported();
@@ -41,7 +41,21 @@
             firstVisitCallbackFired = true;
         };
 
+        var getRpcProxyPath = function () {
+            var path = ariaNgBuildConfiguration.rpcProxyPath;
+
+            if (!path || path.indexOf('${') === 0) {
+                return '';
+            }
+
+            return path.replace(/\/+$/, '');
+        };
+
         var isInsecureProtocolDisabled = function () {
+            if (getRpcProxyPath()) {
+                return false; // requests are sent to the same-origin proxy, so the target protocol does not matter
+            }
+
             var protocol = $location.protocol();
 
             return protocol === 'https';
@@ -488,6 +502,25 @@
                 var rpcInterface = options.rpcInterface;
 
                 return protocol + '://' + rpcHost + ':' + rpcPort + '/' + rpcInterface;
+            },
+            getCurrentRpcRequestUrl: function () {
+                var proxyPath = getRpcProxyPath();
+
+                if (!proxyPath) {
+                    return this.getCurrentRpcUrl();
+                }
+
+                var options = getOptions();
+                var isWebSocket = this.isCurrentRpcUseWebSocket(options.protocol);
+                var isSecurePage = $window.location.protocol === 'https:';
+                var requestProtocol = isWebSocket ? (isSecurePage ? 'wss' : 'ws') : (isSecurePage ? 'https' : 'http');
+                var targetScheme = (options.protocol === 'https' || options.protocol === 'wss') ? 'https' : 'http';
+
+                return requestProtocol + '://' + $window.location.host + proxyPath
+                    + '/' + targetScheme
+                    + '/' + encodeURIComponent(options.rpcHost)
+                    + '/' + encodeURIComponent(options.rpcPort)
+                    + '/' + options.rpcInterface;
             },
             getCurrentRpcHttpMethod: function () {
                 return getOption('httpMethod');

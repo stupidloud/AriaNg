@@ -3,6 +3,7 @@
 
     angular.module('ariaNg').factory('aria2HttpRpcService', ['$http', 'ariaNgConstants', 'ariaNgCommonService', 'ariaNgSettingService', 'ariaNgLogService', function ($http, ariaNgConstants, ariaNgCommonService, ariaNgSettingService, ariaNgLogService) {
         var rpcUrl = ariaNgSettingService.getCurrentRpcUrl();
+        var rpcRequestUrl = ariaNgSettingService.getCurrentRpcRequestUrl();
         var method = ariaNgSettingService.getCurrentRpcHttpMethod();
         var requestHeaders = ariaNgSettingService.getCurrentRpcRequestHeaders();
 
@@ -57,7 +58,7 @@
                 }
 
                 var requestContext = {
-                    url: rpcUrl,
+                    url: rpcRequestUrl,
                     method: method,
                     headers: {},
                     timeout: ariaNgConstants.httpRequestTimeout

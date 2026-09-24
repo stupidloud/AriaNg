@@ -6,6 +6,7 @@
         var websocketStatusOpen = 1;
 
         var rpcUrl = ariaNgSettingService.getCurrentRpcUrl();
+        var rpcRequestUrl = ariaNgSettingService.getCurrentRpcRequestUrl();
         var socketClient = null;
         var pendingReconnect = null;
 
@@ -111,7 +112,7 @@
         var getSocketClient = function (context) {
             if (socketClient === null) {
                 try {
-                    socketClient = $websocket(rpcUrl, {
+                    socketClient = $websocket(rpcRequestUrl, {
                         maxTimeout: 1, // ms
                         reconnectInterval: ariaNgSettingService.getWebSocketReconnectInterval()
                     });

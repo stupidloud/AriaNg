@@ -46,6 +46,7 @@ gulp.task('prepare-scripts', () => gulp.src([
 ]).pipe($.plumber())
     .pipe($.injectVersion({replace: '${ARIANG_VERSION}'}))
     .pipe($.replace(/\${ARIANG_BUILD_COMMIT}/g, tryFn(git.short) || 'Local'))
+    .pipe($.replace(/\${ARIANG_RPC_PROXY_PATH}/g, process.env.ARIANG_RPC_PROXY_PATH || ''))
     .pipe(gulp.dest('.tmp/scripts'))
     .pipe(reload({stream: true})));
 
