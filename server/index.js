@@ -12,6 +12,7 @@
 //   ARIANG_RPC_PROXY_PATH  proxy path prefix, must match the value used when building AriaNg (default /rpc-proxy)
 //   STATIC_DIR             directory of the built AriaNg (default ../dist)
 
+const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
@@ -328,6 +329,50 @@ const proxyWebSocket = (req, socket, head, target) => {
     socket.on('error', () => upstream.destroy());
 };
 
+// files in dist/ never change while the server is running, so they are cached in memory (compression is done by the platform edge)
+const staticFileCache = new Map();
+
+const loadStaticFile = (filePath, callback) => {
+    if (staticFileCache.has(filePath)) {
+        callback(null, staticFileCache.get(filePath));
+        return;
+    }
+
+    fs.readFile(filePath, (err, content) => {
+        if (err) {
+            callback(err);
+            return;
+        }
+
+        const contentType = mimeTypes[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+        const file = {
+            content: content,
+            contentType: contentType,
+            etag: '"' + crypto.createHash('sha1').update(content).digest('base64url') + '"',
+            lastModified: fs.statSync(filePath).mtime.toUTCString()
+        };
+
+        staticFileCache.set(filePath, file);
+        callback(null, file);
+    });
+};
+
+const getCacheControl = (filePath) => {
+    const relativePath = path.relative(staticDir, filePath).split(path.sep).join('/');
+
+    // js/css file names contain a content hash or a library version
+    if (/^(js|css)\//.test(relativePath)) {
+        return 'public, max-age=31536000, immutable';
+    }
+
+    if (/^fonts\//.test(relativePath)) {
+        return 'public, max-age=604800';
+    }
+
+    // index.html, language files, etc. must be revalidated so new versions are picked up
+    return 'no-cache';
+};
+
 const serveStatic = (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
         sendText(res, 405, 'Method Not Allowed');
@@ -355,14 +400,30 @@ const serveStatic = (req, res) => {
             filePath = path.join(filePath, 'index.html');
         }
 
-        fs.readFile(filePath, (readErr, content) => {
-            if (readErr) {
+        loadStaticFile(filePath, (loadErr, file) => {
+            if (loadErr) {
                 sendText(res, 404, 'Not Found');
                 return;
             }
 
-            res.writeHead(200, {'Content-Type': mimeTypes[path.extname(filePath).toLowerCase()] || 'application/octet-stream'});
-            res.end(req.method === 'HEAD' ? undefined : content);
+            const headers = {
+                'Content-Type': file.contentType,
+                'Cache-Control': getCacheControl(filePath),
+                'ETag': file.etag,
+                'Last-Modified': file.lastModified
+            };
+
+            const ifNoneMatch = (req.headers['if-none-match'] || '').split(',').map(tag => tag.trim().replace(/^W\//, ''));
+
+            if (ifNoneMatch.indexOf(file.etag) >= 0) {
+                res.writeHead(304, headers);
+                res.end();
+                return;
+            }
+
+            headers['Content-Length'] = file.content.length;
+            res.writeHead(200, headers);
+            res.end(req.method === 'HEAD' ? undefined : file.content);
         });
     });
 };
